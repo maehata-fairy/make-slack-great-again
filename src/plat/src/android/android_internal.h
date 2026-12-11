@@ -70,7 +70,7 @@ void                       finish();
 
 class AndroidWindow;
 
-// Finger input as clicks (tap), scrolling (drag) and right clicks (long press).
+// Finger input: a tap clicks, a quick drag scrolls, a hold presses the left button.
 class TouchTracker {
 public:
     struct Sink {
@@ -85,17 +85,17 @@ public:
     void cancel();
 
     static constexpr double kSlop        = 8;
-    static constexpr int    kLongPressMs = 500;
+    static constexpr int    kHoldMs = 300;
 
 private:
-    enum class State : uint8_t { Idle, Pending, Scrolling, LongPressed, Ignored };
+    enum class State : uint8_t { Idle, Pending, Scrolling, Pressed };
     void endScroll();
 
     Sink     _sink;
     State    _state = State::Idle;
     Point    _start, _last;
     uint32_t _mods      = 0;
-    TimerId  _longPress = 0;
+    TimerId  _hold = 0;
 };
 
 class AndroidApp final : public BackendApp {
