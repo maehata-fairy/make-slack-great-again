@@ -24,7 +24,7 @@ bool isFile(const std::string &path) {
 
 int sharedMemoryFd(const char *name, size_t bytes) {
     int fd = -1;
-#if defined(MFD_CLOEXEC)
+#if defined(MFD_CLOEXEC) && (!defined(__ANDROID__) || __ANDROID_API__ >= 30)
     fd = memfd_create(name, MFD_CLOEXEC | MFD_ALLOW_SEALING);
 #endif
     if (fd < 0) {

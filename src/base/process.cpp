@@ -922,6 +922,7 @@ RunResult run(const std::string &exe, const std::vector<std::string> &args, cons
         posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
     if (onHost)
         posix_spawn_file_actions_adddup2(&fa, pidPipe[1], kPidFd);
+#if !defined(__ANDROID__) || __ANDROID_API__ >= 34
     if (!o.cwd.empty() && !onHost) {
 #ifdef __APPLE__
 // Deprecated in macOS 26 for posix_spawn_file_actions_addchdir, which older
@@ -934,6 +935,7 @@ RunResult run(const std::string &exe, const std::vector<std::string> &args, cons
 #pragma clang diagnostic pop
 #endif
     }
+#endif
     // A relative path with a slash names a file in the child's folder; macOS
     // before 26 resolves it before the chdir action, in ours: anchor it.
     std::string spawnPath = program;
