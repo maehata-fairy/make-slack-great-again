@@ -157,8 +157,14 @@ void loadSystemCas(CaStore *store) {
     if (!store->entries.empty())
         return;
     const char *dirEnv = std::getenv("SSL_CERT_DIR");
-    for (const char *dir :
-         {dirEnv && *dirEnv ? dirEnv : "/etc/ssl/certs", "/usr/share/certs/trusted"}) {
+    for (const char *dir : {
+#ifdef __ANDROID__
+             "/apex/com.android.conscrypt/cacerts",
+             "/system/etc/security/cacerts",
+#endif
+             dirEnv && *dirEnv ? dirEnv : "/etc/ssl/certs",
+             "/usr/share/certs/trusted"
+         }) {
         if (!store->entries.empty())
             return;
         DIR *d = opendir(dir);
@@ -166,8 +172,13 @@ void loadSystemCas(CaStore *store) {
             continue;
         while (const dirent *e = readdir(d)) {
             const std::string_view name = e->d_name;
+#ifdef __ANDROID__
+            if (name == "." || name == "..")
+                continue;
+#else
             if (!str::endsWith(name, ".pem") && !str::endsWith(name, ".crt"))
                 continue;
+#endif
             if (readFile(str::concat({dir, "/", name}), &text))
                 store->addPem(text);
         }
