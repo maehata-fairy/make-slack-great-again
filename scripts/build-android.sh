@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds build-android/msga.apk: scripts/build-android.sh [--release] [--install]
+# Builds build-android/msga.apk, or msga-release.apk with --release: [--release] [--install]
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -48,7 +48,7 @@ javac -source 8 -target 8 -Xlint:-options -bootclasspath "$JAR:$BT/core-lambda-s
 "$BT/aapt2" link -o "$STAGE/base.apk" -I "$JAR" \
     --manifest "$ROOT/packaging/android/AndroidManifest.xml" \
     --min-sdk-version $MIN_SDK --target-sdk-version $TARGET_SDK \
-    --version-code 1 --version-name "${VERSION:-0}" "$STAGE/res.zip"
+    --version-code "${VERSION:-1}" --version-name "${VERSION:-0}" "$STAGE/res.zip"
 
 "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip --strip-unneeded \
     -o "$STAGE/apk/lib/$ABI/libmsga.so" "$BUILD/app/screens/shell/libmsga.so"
@@ -64,16 +64,29 @@ with zipfile.ZipFile(apk, "a", zipfile.ZIP_DEFLATED) as z:
 PY
 
 "$BT/zipalign" -f -p 4 "$STAGE/base.apk" "$STAGE/aligned.apk"
-KEYSTORE=${MSGA_KEYSTORE:-$HOME/.android/debug.keystore}
-if [ ! -f "$KEYSTORE" ]; then
-    mkdir -p "$(dirname "$KEYSTORE")"
-    keytool -genkeypair -keystore "$KEYSTORE" -storepass android -alias androiddebugkey \
-        -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+if [ $TYPE = Debug ]; then
+    KEYSTORE=${MSGA_KEYSTORE:-$HOME/.android/debug.keystore}
+    APK=$OUT/msga.apk
+    if [ ! -f "$KEYSTORE" ]; then
+        mkdir -p "$(dirname "$KEYSTORE")"
+        keytool -genkeypair -keystore "$KEYSTORE" -storepass android -alias androiddebugkey \
+            -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+    fi
+    PASS=(--ks-pass pass:android)
+else
+    KEYSTORE=${MSGA_KEYSTORE:-$HOME/.android/msga-release.jks}
+    PASS_FILE=${MSGA_KEYSTORE_PASS_FILE:-$KEYSTORE.pass}
+    APK=$OUT/msga-release.apk
+    if [ ! -f "$KEYSTORE" ] || [ ! -f "$PASS_FILE" ]; then
+        echo "release signing needs $KEYSTORE and $PASS_FILE" >&2
+        exit 1
+    fi
+    PASS=(--ks-pass "file:$PASS_FILE")
 fi
-"$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:${MSGA_KEYSTORE_PASS:-android} \
-    --out "$OUT/msga.apk" "$STAGE/aligned.apk"
-echo "$OUT/msga.apk"
+"$BT/apksigner" sign --ks "$KEYSTORE" "${PASS[@]}" --out "$APK" "$STAGE/aligned.apk"
+"$BT/apksigner" verify "$APK"
+echo "$APK"
 
 if [ $INSTALL = 1 ]; then
-    "$SDK/platform-tools/adb" install -r "$OUT/msga.apk"
+    "$SDK/platform-tools/adb" install -r "$APK"
 fi

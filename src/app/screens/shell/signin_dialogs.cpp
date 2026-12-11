@@ -129,12 +129,13 @@ public:
         _status = c->add<Label>();
         _status->setVisible(false);
 
-        linkButton(c, tr("Use app keys (OAuth) instead"), [this] {
-            auto fn = _hooks.useAppKeys;
-            reject();
-            if (fn)
-                fn();
-        });
+        if (_hooks.useAppKeys)
+            linkButton(c, tr("Use app keys (OAuth) instead"), [this] {
+                auto fn = _hooks.useAppKeys;
+                reject();
+                if (fn)
+                    fn();
+            });
 
         _submit = makeButton(tr("Add workspace"), V::Primary);
         _submit->setVisible(false);

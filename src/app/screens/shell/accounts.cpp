@@ -252,7 +252,11 @@ void Accounts::connectMattermost() {
 
 void Accounts::connectSlack() {
     // A session is the default way in; the dialog's link falls back to OAuth.
+#ifdef MSGA_ANDROID
+    sessionDialog(false);
+#else
     sessionDialog(true);
+#endif
 }
 
 void Accounts::sessionDialog(bool appKeysLink) {

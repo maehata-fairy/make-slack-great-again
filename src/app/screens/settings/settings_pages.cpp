@@ -49,8 +49,10 @@ constexpr float kAiLabelW = 90; // the editor's field-label column
 const char *const kLicenseUrl =
     "https://github.com/punarinta/make-slack-great-again/blob/master/LICENSE";
 const char *const kIssuesUrl = "https://github.com/punarinta/make-slack-great-again/issues";
+#ifndef MSGA_ANDROID
 const char *const kSlackAppUrl =
     "https://github.com/punarinta/make-slack-great-again/blob/master/docs/SETUP_SLACK.md";
+#endif
 const char *const kGiphyUrl = "https://developers.giphy.com/dashboard/";
 
 // The presets' fixed parts are the LLM layer's table.
@@ -886,6 +888,7 @@ void SettingsDialog::buildSystem() {
     }
 #endif
 
+#ifndef MSGA_ANDROID
     heading(_content, tr("Slack connection"));
     caption(_content, tr("Choose how msga connects to Slack."));
     static const bool startupSession = _s.slackSession;
@@ -990,6 +993,7 @@ void SettingsDialog::buildSystem() {
         };
         _p->appKeysBox->setVisible(!_s.slackSession);
     }
+#endif
 
     if (_hooks.claudeHost && _hooks.setClaudeHost)
         buildClaudeHost();
