@@ -140,6 +140,7 @@ public:
     void onSurfaceChanged();
     void onConfigChanged();
     void onResumed(bool resumed);
+    void onKeyboardVisible(bool visible) { _keyboardShown = visible; }
     void onMotion(const Motion &m);
     void onKey(const KeyInput &k);
     void onCommitText(std::string text);
@@ -162,6 +163,7 @@ public:
 private:
     void emitTo(Event e);
     void resizeBuffer();
+    bool tappedNearCaret() const;
     void frameDue();
     Point toLogical(float x, float y) const;
 
@@ -177,7 +179,10 @@ private:
     bool                         _framePending = false;
     TimerId                      _frameTimer   = 0;
     core::Clock::time_point      _lastFrame;
-    bool                         _textInput = false;
+    bool                         _textInput = false, _keyboardShown = false;
+    Rect                         _caret;
+    Point                        _tapPos;
+    core::Clock::time_point      _tapAt;
     bool                         _composing = false;
     uint32_t                     _mods      = 0;
     core::ClickCounter           _clicks;

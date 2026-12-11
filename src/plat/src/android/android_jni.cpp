@@ -285,6 +285,10 @@ JNIEXPORT void JNICALL Java_msga_android_MsgaActivity_nativeResumed(JNIEnv *, jc
     postToApp([on = bool(on)](AndroidApp &app) { app.onResumed(on); });
 }
 
+JNIEXPORT void JNICALL Java_msga_android_MsgaActivity_nativeKeyboardVisible(JNIEnv *, jclass, jboolean on) {
+    postToApp([on = bool(on)](AndroidApp &app) { app.onKeyboardVisible(on); });
+}
+
 JNIEXPORT void JNICALL Java_msga_android_MsgaActivity_nativeMotion(
     JNIEnv *,
     jclass,

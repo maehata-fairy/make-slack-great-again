@@ -64,6 +64,8 @@ AndroidApp::AndroidApp()
           .cancel = [this](TimerId id) { cancelTimer(id); },
           .clicks =
               [this](Point p) {
+                  _tapPos           = p;
+                  _tapAt            = core::Clock::now();
                   const double slop = TouchTracker::kSlop * 2;
                   return _clicks.press(
                       int(Button::Left), p.x, p.y, core::monotonicMs(), uint32_t(doubleClickMs()), slop,
@@ -267,7 +269,7 @@ void AndroidApp::onResumed(bool resumed) {
     if (resumed) {
         if (_top)
             requestFrame(_top);
-        if (_textInput)
+        if (_keyboardShown)
             java::showKeyboard(true);
     }
 }
@@ -277,6 +279,10 @@ void AndroidApp::onMotion(const Motion &m) {
     const uint32_t mods = modsFromMeta(m.metaState);
     if (m.tool != PointerTool::Mouse) {
         _touch.feed(m.action, pos, m.pointers, m.timeMs, mods);
+        if (m.action == AMOTION_EVENT_ACTION_UP && _textInput && !_keyboardShown && tappedNearCaret()) {
+            _keyboardShown = true;
+            java::showKeyboard(true);
+        }
         return;
     }
     switch (m.action) {
@@ -377,20 +383,39 @@ void AndroidApp::onDeleteSurrounding(int before, int after) {
     }
 }
 
+bool AndroidApp::tappedNearCaret() const {
+    if (core::Clock::now() - _tapAt > std::chrono::milliseconds(500))
+        return false;
+    const double margin = std::max(_caret.h, 32);
+    return _tapPos.x >= _caret.x - 64 && _tapPos.y >= _caret.y - margin &&
+           _tapPos.y <= _caret.y + _caret.h + margin;
+}
+
 void AndroidApp::setTextInput(AndroidWindow *w, const TextInputState &s) {
     if (w)
         w->textInput = s;
     if (w && w != _top)
         return;
     const bool on = w && s.enabled;
-    if (on == _textInput)
+    if (!on) {
+        if (_composing) {
+            _composing = false;
+            emitTo({.type = EventType::TextPreedit});
+        }
+        _textInput = false;
+        if (_keyboardShown) {
+            _keyboardShown = false;
+            java::showKeyboard(false);
+        }
         return;
-    _textInput = on;
-    if (!on && _composing) {
-        _composing = false;
-        emitTo({.type = EventType::TextPreedit});
     }
-    java::showKeyboard(on);
+    const bool changed = !_textInput || !(s.caret == _caret);
+    _textInput         = true;
+    _caret             = s.caret;
+    if (changed && tappedNearCaret()) {
+        _keyboardShown = true;
+        java::showKeyboard(true);
+    }
 }
 
 

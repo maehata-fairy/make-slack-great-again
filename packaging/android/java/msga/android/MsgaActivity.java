@@ -52,6 +52,7 @@ public final class MsgaActivity extends Activity implements SurfaceHolder.Callba
             Insets i = insets.getInsets(WindowInsets.Type.systemBars()
                     | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
             v.setPadding(i.left, i.top, i.right, i.bottom);
+            nativeKeyboardVisible(insets.isVisible(WindowInsets.Type.ime()));
             return WindowInsets.CONSUMED;
         });
         setContentView(root);
@@ -169,6 +170,7 @@ public final class MsgaActivity extends Activity implements SurfaceHolder.Callba
     static native void nativeConfig(float density, float fontScale, boolean dark);
     static native void nativeSurface(Object surface, int width, int height);
     static native void nativeResumed(boolean resumed);
+    static native void nativeKeyboardVisible(boolean visible);
     static native void nativeMotion(int action, int tool, float x, float y, int pointers, int buttons,
             int button, float wheelX, float wheelY, long timeMs, int meta);
     static native void nativeKey(boolean down, int keyCode, int scanCode, int meta, int repeat, int unicode);
