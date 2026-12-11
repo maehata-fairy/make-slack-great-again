@@ -8,7 +8,8 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.graphics.Insets;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
@@ -17,7 +18,10 @@ import android.util.LruCache;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
+import android.util.DisplayMetrics;
+import android.util.Log;
+import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.MimeTypeMap;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -29,7 +33,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.MediaController;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.VideoView;
 
@@ -66,7 +70,7 @@ final class FileViewer {
         this.file = file;
         this.dark = (activity.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        this.dialog = new Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar);
+        this.dialog = new Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
     }
 
     static void show(Activity activity, File file) {
@@ -74,19 +78,26 @@ final class FileViewer {
     }
 
     private void open() {
+        GradientDrawable card = new GradientDrawable();
+        card.setColor(dark ? 0xff1a1d21 : Color.WHITE);
+        card.setCornerRadius(dp(12));
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(dark ? 0xff1a1d21 : Color.WHITE);
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
-            Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            v.setPadding(i.left, i.top, i.right, i.bottom);
-            return WindowInsets.CONSUMED;
-        });
+        root.setBackground(card);
+        root.setClipToOutline(true);
         root.addView(header(), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(body(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         dialog.setContentView(root);
         dialog.setOnDismissListener(d -> release.run());
+        Window window = dialog.getWindow();
+        if (window != null) {
+            DisplayMetrics m = activity.getResources().getDisplayMetrics();
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(Math.round(m.widthPixels * 0.9f), Math.round(m.heightPixels * 0.88f));
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setDimAmount(0.6f);
+        }
         dialog.show();
     }
 
@@ -134,8 +145,22 @@ final class FileViewer {
                 return message(activity.getString(R.string.viewer_unsupported));
             }
         } catch (IOException | RuntimeException e) {
+            Log.w("msga", "viewer: " + describe() + ": " + e);
             return message(activity.getString(R.string.viewer_failed));
         }
+    }
+
+    private String describe() {
+        StringBuilder head = new StringBuilder();
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] b = new byte[16];
+            int n = in.read(b);
+            for (int i = 0; i < n; ++i)
+                head.append(String.format(Locale.ROOT, "%02x", b[i]));
+        } catch (IOException e) {
+            head.append("unreadable");
+        }
+        return file.getName() + " (" + file.length() + " bytes, starts " + head + ")";
     }
 
     private static String extensionOf(File f) {
@@ -261,6 +286,7 @@ final class FileViewer {
 
     private View htmlView() throws IOException {
         WebView web = webView(false);
+        web.setBackgroundColor(Color.WHITE);
         web.getSettings().setBlockNetworkLoads(true);
         web.loadDataWithBaseURL(null, readText(), "text/html", "utf-8", null);
         return web;
@@ -286,29 +312,91 @@ final class FileViewer {
     }
 
     private View mediaView() {
-        FrameLayout frame = new FrameLayout(activity);
-        frame.setBackgroundColor(Color.BLACK);
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setBackgroundColor(Color.BLACK);
+        FrameLayout stage = new FrameLayout(activity);
         VideoView video = new VideoView(activity);
-        MediaController controller = new MediaController(activity);
-        controller.setAnchorView(video);
-        video.setMediaController(controller);
-        video.setVideoPath(file.getPath());
+        stage.addView(video, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        column.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        LinearLayout controls = new LinearLayout(activity);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.setPadding(dp(8), dp(4), dp(16), dp(4));
+        ImageButton play = new ImageButton(activity);
+        play.setBackgroundColor(Color.TRANSPARENT);
+        play.setImageResource(android.R.drawable.ic_media_play);
+        play.setEnabled(false);
+        controls.addView(play, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        SeekBar seek = new SeekBar(activity);
+        seek.setEnabled(false);
+        controls.addView(seek, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView time = new TextView(activity);
+        time.setTextColor(0xffd1d2d3);
+        time.setTextSize(13);
+        controls.addView(time, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        column.addView(controls, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Runnable tick = new Runnable() {
+            @Override
+            public void run() {
+                int at = video.getCurrentPosition(), total = video.getDuration();
+                seek.setMax(Math.max(total, 1));
+                seek.setProgress(at);
+                time.setText(clock(at) + " / " + clock(total));
+                play.setImageResource(video.isPlaying() ? android.R.drawable.ic_media_pause
+                                                        : android.R.drawable.ic_media_play);
+                column.postDelayed(this, 250);
+            }
+        };
+        play.setOnClickListener(v -> {
+            if (video.isPlaying())
+                video.pause();
+            else
+                video.start();
+        });
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                if (fromUser)
+                    video.seekTo(progress);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
         video.setOnPreparedListener(mp -> {
-            controller.show(0);
+            play.setEnabled(true);
+            seek.setEnabled(true);
             video.start();
+            column.post(tick);
         });
         video.setOnErrorListener((mp, what, extra) -> {
-            frame.removeAllViews();
-            frame.addView(message(activity.getString(R.string.viewer_failed)));
+            Log.w("msga", "viewer: media error " + what + "/" + extra + " for " + describe());
+            column.removeCallbacks(tick);
+            column.removeAllViews();
+            column.addView(message(activity.getString(R.string.viewer_failed)));
             return true;
         });
-        frame.addView(video, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        video.setVideoPath(file.getPath());
         release = () -> {
-            controller.hide();
+            column.removeCallbacks(tick);
             video.stopPlayback();
         };
-        return frame;
+        return column;
+    }
+
+    private static String clock(int ms) {
+        int s = Math.max(ms, 0) / 1000;
+        return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                         : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
     }
 
     private View pdfView() throws IOException {
