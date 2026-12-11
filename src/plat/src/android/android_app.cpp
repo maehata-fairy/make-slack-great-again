@@ -192,9 +192,12 @@ void AndroidApp::endPaint(const std::vector<Rect> &damage) {
     ANativeWindow  *surface = host().surface;
     if (!surface || host().surfaceW != _bufW || host().surfaceH != _bufH)
         return;
-    if (ANativeWindow_getWidth(surface) != _bufW || ANativeWindow_getHeight(surface) != _bufH ||
-        ANativeWindow_getFormat(surface) != WINDOW_FORMAT_RGBX_8888)
+    if (host().surfaceSerial != _geomSerial || _geomW != _bufW || _geomH != _bufH) {
         ANativeWindow_setBuffersGeometry(surface, _bufW, _bufH, WINDOW_FORMAT_RGBX_8888);
+        _geomSerial  = host().surfaceSerial;
+        _geomW       = _bufW;
+        _geomH       = _bufH;
+    }
 
     ARect dirty{0, 0, _bufW, _bufH};
     if (!damage.empty()) {

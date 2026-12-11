@@ -18,6 +18,7 @@ struct Host {
     std::mutex     mutex;
     ANativeWindow *surface = nullptr; // held while painting into it
     int            surfaceW = 0, surfaceH = 0;
+    uint64_t       surfaceSerial = 0;
     double         density   = 1.0;
     double         fontScale = 1.0;
     bool           dark      = false;
@@ -169,6 +170,8 @@ private:
     AndroidWindow               *_top = nullptr;
     std::vector<uint32_t>        _buffer;
     int                          _bufW = 0, _bufH = 0;
+    uint64_t                     _geomSerial = 0;
+    int                          _geomW = 0, _geomH = 0;
     double                       _scale   = 1.0;
     bool                         _resumed = false;
     bool                         _framePending = false;

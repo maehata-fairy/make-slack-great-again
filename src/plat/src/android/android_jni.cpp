@@ -269,6 +269,7 @@ JNIEXPORT void JNICALL Java_msga_android_MsgaActivity_nativeSurface(
         if (host().surface)
             ANativeWindow_release(host().surface);
         host().surface  = next;
+        ++host().surfaceSerial;
         host().surfaceW = next ? w : 0;
         host().surfaceH = next ? h : 0;
     }
