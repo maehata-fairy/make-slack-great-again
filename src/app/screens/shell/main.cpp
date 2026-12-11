@@ -248,7 +248,11 @@ void useHostVisibleTemp() {
 }
 #endif
 
+#ifdef MSGA_ANDROID
+extern "C" int msga_main(int argc, char **argv) {
+#else
 int main(int argc, char **argv) {
+#endif
 #ifdef MSGA_HOST_EXEC
     if (identity::flatpak())
         useHostVisibleTemp();

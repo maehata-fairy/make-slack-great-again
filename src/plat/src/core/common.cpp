@@ -107,6 +107,8 @@ std::unique_ptr<App> App::create(std::string *error) {
 #endif
 #if defined(_WIN32)
     return createWin32App(error);
+#elif defined(PLAT_HAS_ANDROID)
+    return createAndroidApp(error);
 #elif defined(__APPLE__)
     return createCocoaApp(error);
 #else

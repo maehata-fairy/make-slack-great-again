@@ -526,6 +526,11 @@ std::vector<std::string> fontRoots() {
         roots.push_back(l + "/Microsoft/Windows/Fonts");
     return roots;
 #endif
+#ifdef __ANDROID__
+    roots.push_back("/system/fonts");
+    roots.push_back("/product/fonts");
+    return roots;
+#endif
     const std::string h = base::homeDir();
 #ifdef __APPLE__
     if (!h.empty())

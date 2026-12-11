@@ -24,6 +24,9 @@ std::unique_ptr<App> createWin32App(std::string *error);
 #if defined(__APPLE__)
 std::unique_ptr<App> createCocoaApp(std::string *error);
 #endif
+#if defined(PLAT_HAS_ANDROID)
+std::unique_ptr<App> createAndroidApp(std::string *error);
+#endif
 
 // Lets a backend's Window emit through its App (App::emit is protected).
 class BackendApp : public App {

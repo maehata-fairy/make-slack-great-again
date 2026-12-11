@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Builds build-android/msga.apk: scripts/build-android.sh [--release] [--install]
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/android-sdk}}
+NDK=${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* | sort -V | tail -1)}
+BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+JAR=$(ls -d "$SDK"/platforms/android-3[0-9] | sort -V | tail -1)/android.jar
+ABI=${ABI:-arm64-v8a}
+MIN_SDK=30
+TARGET_SDK=35
+TYPE=Debug
+INSTALL=0
+for a in "$@"; do
+    case $a in
+    --release) TYPE=MinSizeRel ;;
+    --install) INSTALL=1 ;;
+    *) echo "unknown option: $a" >&2; exit 2 ;;
+    esac
+done
+
+if command -v cmake >/dev/null; then
+    CMAKE=cmake
+else
+    CMAKE=$(ls -d "$SDK"/cmake/*/bin/cmake | sort -V | tail -1)
+fi
+
+OUT=$ROOT/build-android
+BUILD=$OUT/$ABI-$TYPE
+STAGE=$OUT/stage
+VERSION=$(sed -n 's/^set(MSGA_VERSION "\{0,1\}\([^")]*\)"\{0,1\}).*/\1/p' "$ROOT/version.cmake" | head -1)
+
+"$CMAKE" -S "$ROOT" -B "$BUILD" -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-$MIN_SDK \
+    -DCMAKE_BUILD_TYPE=$TYPE -DMSGA_PCH=OFF ${MSGA_CMAKE_ARGS:-}
+"$CMAKE" --build "$BUILD" --target msga
+
+rm -rf "$STAGE"
+mkdir -p "$STAGE/classes" "$STAGE/dex" "$STAGE/apk/lib/$ABI"
+
+find "$ROOT/packaging/android/java" -name '*.java' >"$STAGE/sources.txt"
+javac -source 8 -target 8 -Xlint:-options -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -d "$STAGE/classes" @"$STAGE/sources.txt"
+"$BT/d8" --min-api $MIN_SDK --lib "$JAR" --output "$STAGE/dex" $(find "$STAGE/classes" -name '*.class')
+
+"$BT/aapt2" compile --dir "$ROOT/packaging/android/res" -o "$STAGE/res.zip"
+"$BT/aapt2" link -o "$STAGE/base.apk" -I "$JAR" \
+    --manifest "$ROOT/packaging/android/AndroidManifest.xml" \
+    --min-sdk-version $MIN_SDK --target-sdk-version $TARGET_SDK \
+    --version-code 1 --version-name "${VERSION:-0}" "$STAGE/res.zip"
+
+"$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip --strip-unneeded \
+    -o "$STAGE/apk/lib/$ABI/libmsga.so" "$BUILD/app/screens/shell/libmsga.so"
+cp "$STAGE/dex/classes.dex" "$STAGE/apk/"
+python3 -I - "$STAGE/base.apk" "$STAGE/apk" <<'PY'
+import os, sys, zipfile
+apk, top = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(apk, "a", zipfile.ZIP_DEFLATED) as z:
+    for d, _, files in os.walk(top):
+        for f in files:
+            path = os.path.join(d, f)
+            z.write(path, os.path.relpath(path, top))
+PY
+
+"$BT/zipalign" -f -p 4 "$STAGE/base.apk" "$STAGE/aligned.apk"
+KEYSTORE=${MSGA_KEYSTORE:-$HOME/.android/debug.keystore}
+if [ ! -f "$KEYSTORE" ]; then
+    mkdir -p "$(dirname "$KEYSTORE")"
+    keytool -genkeypair -keystore "$KEYSTORE" -storepass android -alias androiddebugkey \
+        -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+fi
+"$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:${MSGA_KEYSTORE_PASS:-android} \
+    --out "$OUT/msga.apk" "$STAGE/aligned.apk"
+echo "$OUT/msga.apk"
+
+if [ $INSTALL = 1 ]; then
+    "$SDK/platform-tools/adb" install -r "$OUT/msga.apk"
+fi

@@ -165,12 +165,12 @@ endif()
 # start (screens/shell/desktop_entry.cpp), which names this build's path.
 # msga.app publishes no BSD builds, so there is nothing to update to there,
 # nor port builds (an OS behind the port contract installs its own way).
-if(CMAKE_SYSTEM_NAME MATCHES "BSD" OR MSGA_PLATFORM STREQUAL "port" OR MSGA_FLATPAK)
+if(CMAKE_SYSTEM_NAME MATCHES "BSD" OR MSGA_PLATFORM STREQUAL "port" OR MSGA_FLATPAK OR ANDROID)
     set(_self_update_default OFF)
 else()
     set(_self_update_default ON)
 endif()
-if(MSGA_FLATPAK)
+if(MSGA_FLATPAK OR ANDROID)
     set(_launcher_default OFF)
 else()
     set(_launcher_default ON)
@@ -257,7 +257,10 @@ endif()
 # has (/proc, Linux-only syscalls, the Linux release asset). Off in a port
 # build: the port is the platform there, and a port OS keeps none of these
 # conventions (what it has comes through the port's capabilities).
-if(UNIX AND NOT APPLE AND NOT MSGA_PORT)
+if(ANDROID AND NOT MSGA_PORT)
+    target_compile_definitions(msga_flags INTERFACE MSGA_ANDROID)
+endif()
+if(UNIX AND NOT APPLE AND NOT ANDROID AND NOT MSGA_PORT)
     set(MSGA_FREEDESKTOP ON)
     target_compile_definitions(msga_flags INTERFACE MSGA_FREEDESKTOP)
 else()

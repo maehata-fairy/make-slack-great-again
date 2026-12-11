@@ -80,7 +80,11 @@ endif()
 
 # The app itself: <build>/msga. With -DMSGA_DEMO=ON it also carries the fake
 # backend: `msga --demo <dir>` runs the demo workspace.
-add_executable(msga main.cpp)
+if(ANDROID)
+    add_library(msga SHARED main.cpp)
+else()
+    add_executable(msga main.cpp)
+endif()
 target_link_libraries(msga PRIVATE msga_screens_shell)
 if(TARGET msga_app_update)
     target_link_libraries(msga PRIVATE msga_app_update)

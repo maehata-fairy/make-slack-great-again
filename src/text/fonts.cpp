@@ -36,6 +36,8 @@ constexpr const char *kUiFamilies[] = {
 #elif defined(__APPLE__)
     "system font", // SFNS.ttf, San Francisco's variable face
     "helvetica neue",
+#elif defined(__ANDROID__)
+    "roboto",
 #endif
     "inter",
     "noto sans",
@@ -49,6 +51,8 @@ constexpr const char *kMonoFamilies[] = {
     "courier new",
 #elif defined(__APPLE__)
     "menlo",
+#elif defined(__ANDROID__)
+    "droid sans mono",
 #endif
     "noto sans mono",
     "dejavu sans mono",
