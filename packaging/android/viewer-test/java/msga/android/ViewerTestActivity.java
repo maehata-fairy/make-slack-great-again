@@ -29,6 +29,9 @@ public final class ViewerTestActivity extends Activity {
         view.setOnItemClickListener((parent, item, position, id) -> FileViewer.show(this, list[position]));
         setContentView(view);
 
+        String probe = getIntent().getStringExtra("probe");
+        if (probe != null && dir != null)
+            new Thread(() -> DecodeProbe.run(new File(dir, probe))).start();
         String name = getIntent().getStringExtra("name");
         if (name != null && dir != null)
             view.post(() -> FileViewer.show(this, new File(dir, name)));

@@ -22,6 +22,7 @@ mkdir -p "$STAGE/classes" "$STAGE/dex" "$STAGE/gen"
     --min-sdk-version $MIN_SDK --target-sdk-version 35 "$STAGE/res.zip"
 javac -source 8 -target 8 -Xlint:-options -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" \
     -d "$STAGE/classes" "$ROOT/packaging/android/java/msga/android/FileViewer.java" \
+    "$ROOT/packaging/android/java/msga/android/CodecPlayer.java" \
     $(find "$ROOT/packaging/android/viewer-test/java" "$STAGE/gen" -name '*.java')
 "$BT/d8" --min-api $MIN_SDK --lib "$JAR" --output "$STAGE/dex" $(find "$STAGE/classes" -name '*.class')
 python3 -I - "$STAGE/base.apk" "$STAGE/dex/classes.dex" <<'PY'

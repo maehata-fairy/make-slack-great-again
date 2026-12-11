@@ -16,6 +16,8 @@ import android.os.ParcelFileDescriptor;
 import android.text.TextUtils;
 import android.util.LruCache;
 import android.view.Gravity;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.util.DisplayMetrics;
@@ -35,7 +37,6 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.SeekBar;
 import android.widget.TextView;
-import android.widget.VideoView;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -316,9 +317,8 @@ final class FileViewer {
         column.setOrientation(LinearLayout.VERTICAL);
         column.setBackgroundColor(Color.BLACK);
         FrameLayout stage = new FrameLayout(activity);
-        VideoView video = new VideoView(activity);
-        stage.addView(video, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        SurfaceView screen = new SurfaceView(activity);
+        stage.addView(screen, new FrameLayout.LayoutParams(1, 1, Gravity.CENTER));
         column.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         LinearLayout controls = new LinearLayout(activity);
@@ -341,29 +341,55 @@ final class FileViewer {
         column.addView(controls, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        CodecPlayer[] player = {null};
         Runnable tick = new Runnable() {
             @Override
             public void run() {
-                int at = video.getCurrentPosition(), total = video.getDuration();
+                CodecPlayer p = player[0];
+                if (p == null)
+                    return;
+                int at = (int) p.positionMs(), total = (int) p.durationMs();
                 seek.setMax(Math.max(total, 1));
                 seek.setProgress(at);
                 time.setText(clock(at) + " / " + clock(total));
-                play.setImageResource(video.isPlaying() ? android.R.drawable.ic_media_pause
-                                                        : android.R.drawable.ic_media_play);
+                play.setImageResource(p.isPlaying() ? android.R.drawable.ic_media_pause
+                                                    : android.R.drawable.ic_media_play);
                 column.postDelayed(this, 250);
             }
         };
+        Runnable fit = () -> {
+            CodecPlayer p = player[0];
+            int w = stage.getWidth(), h = stage.getHeight();
+            if (p == null || w <= 0 || h <= 0)
+                return;
+            int vw = Math.max(p.videoWidth(), 1), vh = Math.max(p.videoHeight(), 1);
+            int fw = w, fh = (int) ((long) w * vh / vw);
+            if (fh > h) {
+                fh = h;
+                fw = (int) ((long) h * vw / vh);
+            }
+            ViewGroup.LayoutParams lp = screen.getLayoutParams();
+            if (lp.width != fw || lp.height != fh) {
+                lp.width = fw;
+                lp.height = fh;
+                screen.setLayoutParams(lp);
+            }
+        };
+        stage.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(fit));
         play.setOnClickListener(v -> {
-            if (video.isPlaying())
-                video.pause();
+            CodecPlayer p = player[0];
+            if (p == null)
+                return;
+            if (p.isPlaying())
+                p.pause();
             else
-                video.start();
+                p.play();
         });
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                if (fromUser)
-                    video.seekTo(progress);
+                if (fromUser && player[0] != null)
+                    player[0].seekTo(progress);
             }
 
             @Override
@@ -372,23 +398,50 @@ final class FileViewer {
             @Override
             public void onStopTrackingTouch(SeekBar bar) {}
         });
-        video.setOnPreparedListener(mp -> {
-            play.setEnabled(true);
-            seek.setEnabled(true);
-            video.start();
-            column.post(tick);
-        });
-        video.setOnErrorListener((mp, what, extra) -> {
-            Log.w("msga", "viewer: media error " + what + "/" + extra + " for " + describe());
+        CodecPlayer.Listener failed = why -> column.post(() -> {
+            Log.w("msga", "viewer: " + why + " for " + describe());
             column.removeCallbacks(tick);
             column.removeAllViews();
             column.addView(message(activity.getString(R.string.viewer_failed)));
-            return true;
         });
-        video.setVideoPath(file.getPath());
+        screen.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(SurfaceHolder holder) {
+                if (player[0] != null)
+                    return;
+                try {
+                    CodecPlayer p = new CodecPlayer(file, holder.getSurface(), failed);
+                    player[0] = p;
+                    if (!p.hasVideo())
+                        screen.setVisibility(View.INVISIBLE);
+                    fit.run();
+                    play.setEnabled(true);
+                    seek.setEnabled(true);
+                    p.start();
+                    column.post(tick);
+                } catch (IOException | RuntimeException e) {
+                    failed.onFailed(e.toString());
+                }
+            }
+
+            @Override
+            public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
+
+            @Override
+            public void surfaceDestroyed(SurfaceHolder holder) {
+                CodecPlayer p = player[0];
+                player[0] = null;
+                column.removeCallbacks(tick);
+                if (p != null)
+                    p.release();
+            }
+        });
         release = () -> {
             column.removeCallbacks(tick);
-            video.stopPlayback();
+            CodecPlayer p = player[0];
+            player[0] = null;
+            if (p != null)
+                p.release();
         };
         return column;
     }
