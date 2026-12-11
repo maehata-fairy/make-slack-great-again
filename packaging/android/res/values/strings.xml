@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="viewer_close">Close</string>
+    <string name="viewer_unsupported">This file can\'t be previewed.</string>
+    <string name="viewer_failed">The file couldn\'t be opened.</string>
+</resources>

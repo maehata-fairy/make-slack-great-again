@@ -38,17 +38,18 @@ VERSION=$(sed -n 's/^set(MSGA_VERSION "\{0,1\}\([^")]*\)"\{0,1\}).*/\1/p' "$ROOT
 "$CMAKE" --build "$BUILD" --target msga
 
 rm -rf "$STAGE"
-mkdir -p "$STAGE/classes" "$STAGE/dex" "$STAGE/apk/lib/$ABI"
-
-find "$ROOT/packaging/android/java" -name '*.java' >"$STAGE/sources.txt"
-javac -source 8 -target 8 -Xlint:-options -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -d "$STAGE/classes" @"$STAGE/sources.txt"
-"$BT/d8" --min-api $MIN_SDK --lib "$JAR" --output "$STAGE/dex" $(find "$STAGE/classes" -name '*.class')
+mkdir -p "$STAGE/classes" "$STAGE/dex" "$STAGE/gen" "$STAGE/apk/lib/$ABI"
 
 "$BT/aapt2" compile --dir "$ROOT/packaging/android/res" -o "$STAGE/res.zip"
 "$BT/aapt2" link -o "$STAGE/base.apk" -I "$JAR" \
     --manifest "$ROOT/packaging/android/AndroidManifest.xml" \
+    -A "$ROOT/packaging/android/assets" --java "$STAGE/gen" \
     --min-sdk-version $MIN_SDK --target-sdk-version $TARGET_SDK \
     --version-code "${VERSION:-1}" --version-name "${VERSION:-0}" "$STAGE/res.zip"
+
+find "$ROOT/packaging/android/java" "$STAGE/gen" -name '*.java' >"$STAGE/sources.txt"
+javac -source 8 -target 8 -Xlint:-options -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -d "$STAGE/classes" @"$STAGE/sources.txt"
+"$BT/d8" --min-api $MIN_SDK --lib "$JAR" --output "$STAGE/dex" $(find "$STAGE/classes" -name '*.class')
 
 "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip --strip-unneeded \
     -o "$STAGE/apk/lib/$ABI/libmsga.so" "$BUILD/app/screens/shell/libmsga.so"

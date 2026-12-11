@@ -27,6 +27,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 
 import java.io.File;
+import java.io.IOException;
 
 public final class MsgaActivity extends Activity implements SurfaceHolder.Callback {
     static {
@@ -151,12 +152,35 @@ public final class MsgaActivity extends Activity implements SurfaceHolder.Callba
         MsgaActivity a = current;
         if (a == null)
             return false;
+        Uri uri = Uri.parse(url);
+        if ("file".equals(uri.getScheme())) {
+            File file = a.ownFile(uri.getPath());
+            if (file == null)
+                return false;
+            a.runOnUiThread(() -> FileViewer.show(a, file));
+            return true;
+        }
         try {
-            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            a.startActivity(new Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {
             return false;
         }
+    }
+
+    private File ownFile(String path) {
+        if (path == null)
+            return null;
+        try {
+            File file = new File(path).getCanonicalFile();
+            for (File dir : new File[] {getCacheDir(), getFilesDir()}) {
+                String root = dir.getCanonicalPath() + File.separator;
+                if (file.getPath().startsWith(root) && file.isFile())
+                    return file;
+            }
+        } catch (IOException ignored) {
+        }
+        return null;
     }
 
     static void finishApp() {

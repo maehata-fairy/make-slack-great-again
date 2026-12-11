@@ -92,13 +92,21 @@ void openFileContent(
         ext = "html";
     else if (type.starts_with("video/") || type.starts_with("audio/") || type == "application/pdf")
         ext = mime::extension(type);
+#ifdef MSGA_ANDROID
+    else
+        ext = mime::extension(type);
+#endif
 
     // A server-provided filename is only a suggestion for a Save dialog.
     // Files opened automatically get the extension of the selected media type.
     std::string name = f.name.substr(f.name.find_last_of("/\\") + 1);
     if (name.empty() || name == "." || name == "..")
         name = i18n::tr("file");
+#ifdef MSGA_ANDROID
+    const std::string cache = identity::cacheDir(ctx.app.platform());
+#else
     const std::string cache = ext.empty() ? std::string() : identity::cacheDir(ctx.app.platform());
+#endif
     const bool        open  = !cache.empty();
     auto download           = [&ctx,
                                owner,
@@ -148,9 +156,15 @@ void openFileContent(
     }
 
     const auto hash = crypto::sha256(str::concat({ctx.store().workspaceId, "\n", f.source()}));
+#ifdef MSGA_ANDROID
+    if (!ext.empty() && !str::endsWith(name, str::concat({".", ext})))
+        name = str::concat({name, ".", ext});
+    download(file::join(cache, str::concat({"files/", crypto::hex(crypto::bytes(hash)), "/", name})));
+#else
     download(
         file::join(cache, str::concat({"files/", crypto::hex(crypto::bytes(hash)), ".", ext}))
     );
+#endif
 }
 
 void fetchFile(
